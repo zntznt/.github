@@ -1,0 +1,76 @@
+name: conformance-gate
+
+on:
+  workflow_call:
+    inputs:
+      statement-prefix:
+        description: "The literal prefix the PR body must contain (e.g. 'UX Conformance')"
+        required: true
+        type: string
+      required-lines:
+        description: "JSON array of checklist item labels (e.g. '[\"P1\",\"P2\"]')"
+        required: true
+        type: string
+      escape-regex:
+        description: "Regex matching the escape hatch (e.g. 'UI:\\\\s*none')"
+        required: false
+        type: string
+        default: "UI:\\s*none"
+
+permissions:
+  pull-requests: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require conformance statement in PR body
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const body = (pr && pr.body) ? pr.body : '';
+
+            const PREFIX = '${{ inputs.statement-prefix }}';
+            const LINES = JSON.parse('${{ inputs.required-lines }}');
+            const ESCAPE = /${{ inputs.escape-regex }}/i;
+
+            const fail = (msg) => core.setFailed(
+              `Conformance gate failed.\n\n${msg}\n\n` +
+              `Every PR must include a filled "${PREFIX}" statement ` +
+              `in the description, or "${ESCAPE.source}" if the change ` +
+              `has no surface in this domain. No statement, no merge.`
+            );
+
+            if (ESCAPE.test(body)) {
+              core.info(`Escape hatch matched — ${PREFIX} not required.`);
+              return;
+            }
+
+            const prefixRx = new RegExp(PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            if (!prefixRx.test(body)) {
+              return fail(`No "${PREFIX}" block found in the PR description.`);
+            }
+
+            const placeholders = body.match(/<(how|change|reason|one-word\s+reason)>/gi);
+            if (placeholders) {
+              return fail(
+                `The statement has ${placeholders.length} unfilled placeholder(s) ` +
+                `(e.g. "<how>"). Fill every item.`
+              );
+            }
+
+            const verdict = /(✅|N\/?-?A)/i;
+            const missing = LINES.filter(p => {
+              const line = body.split('\n').find(l =>
+                new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(l) &&
+                verdict.test(l)
+              );
+              return !line;
+            });
+            if (missing.length) {
+              return fail(`No ✅ / N/A verdict found for: ${missing.join(', ')}.`);
+            }
+
+            core.info(`${PREFIX} statement present and filled. ✓`);

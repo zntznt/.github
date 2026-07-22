@@ -1,0 +1,35 @@
+name: test-node
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Node version"
+        required: false
+        type: string
+        default: "22"
+      test-cmd:
+        description: "Command to run tests"
+        required: true
+        type: string
+      needs-chromium:
+        description: "Install Playwright Chromium before running tests"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - run: npm install
+      - if: ${{ inputs.needs-chromium }}
+        run: npx playwright install --with-deps chromium
+      - run: ${{ inputs.test-cmd }}

@@ -1,0 +1,53 @@
+name: deploy-static
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: "Folder to publish (relative to repo root)"
+        required: false
+        type: string
+        default: "."
+      node-version:
+        description: "Node version if a setup step is needed"
+        required: false
+        type: string
+        default: ""
+      pre-deploy:
+        description: "Command to run before uploading (e.g., a build step)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - if: ${{ inputs.node-version != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - if: ${{ inputs.pre-deploy != '' }}
+        run: ${{ inputs.pre-deploy }}
+
+      - uses: actions/configure-pages@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.path }}
+      - id: deploy
+        uses: actions/deploy-pages@v4

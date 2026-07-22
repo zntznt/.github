@@ -1,0 +1,46 @@
+name: deploy-build
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Node version"
+        required: false
+        type: string
+        default: "22"
+      build-cmd:
+        description: "Command to build the site"
+        required: true
+        type: string
+      output-dir:
+        description: "Output directory to publish"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - run: npm ci
+      - run: ${{ inputs.build-cmd }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.output-dir }}
+      - id: deploy
+        uses: actions/deploy-pages@v4
